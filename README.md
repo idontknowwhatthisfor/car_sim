@@ -1,0 +1,161 @@
+# car_simulator
+
+A vehicle dynamics simulator that follows the "Car simulator physics plan" doc: a sprung body on four
+suspension corners, Pacejka tyres with relaxation, brakes with ABS, traction control, a Torsen
+differential with compliant halfshafts, aerodynamics with an active wing, and a powertrain that is
+either **engine_simulator's own engine** (crank-angle physics, its clutch and gearbox logic, its sound)
+or a simple torque map.
+
+The first car is the **Lexus LFA**, driven by engine_simulator's `lfa` engine (the 1LR-GUE V10).
+
+## Build
+
+Put this folder next to `engine_simulator` (or pass `ENGSIM=/path/to/engine_simulator`).
+You need a C++20 compiler and SFML 3 (the same SFML engine_simulator uses).
+
+```sh
+make meshes      # once: builds engine_simulator's engine list and the LFA engine mesh
+make             # car_sim: engine_simulator engine + drive window + sound
+make test        # every validation test (exit code 1 if any result is off)
+```
+
+If SFML is not in `/usr/local` (Linux) or `/opt/homebrew` (macOS), pass `SFML=/its/prefix`.
+
+Without engine_simulator or SFML there is a headless build with the LFA's torque-map engine:
+
+```sh
+make car_sim_map
+./car_sim_map --test all
+```
+
+## Run
+
+```sh
+./car_sim --drive              # drive the LFA in a window, with the V10's sound
+./car_sim --test all           # the plan's validation tests
+./car_sim --test braking       # one test: static ride coastdown accel topspeed braking skidpad
+                               #           stepsteer enginebraking slope numerics
+./car_sim --test all --csv out # also write each run's telemetry to out/<run>.csv
+./car_sim --info               # the car's parameters, what is published and what is estimated
+./car_sim --engine map ...     # use the torque-map engine instead of engine_simulator's
+./car_sim --screenshot a.png   # the window drives itself for 6 s, saves a picture and quits
+```
+
+### Drive keys
+
+| Key | Does |
+| --- | --- |
+| I, Enter (hold) | ignition on/off, starter: the car starts with the engine off (engine_simulator engines; the torque map starts running) |
+| Up / W, Down / S | throttle, brake (ramped like a foot would) |
+| Left / Right, A / D | steer: with the assist on, a held key works the front tyres at 95 % of their grip, released the wheels centre; slides are yours to catch (countersteer with the other key); with it off, the wheel ramps toward a ~1 g turn for the current speed |
+| G | steering assist on/off |
+| Space | handbrake |
+| E / Q | shift up / down |
+| M | automatic / manual, C clutch (manual) |
+| X | automatic: sport shifts; manual: DCT (E/Q shift without the clutch, the box works it; engine_simulator engines) |
+| T, B | traction control, ABS on/off |
+| R | back to the start, P pause, V rotate the view with the car |
+| + / - | zoom, H sound on/off, F1 help, Esc quit |
+
+The ground is flat dry asphalt everywhere; the circuit and the yellow 300 ft skidpad circle are painted
+lines. Wheels turn from green to red as their tyre uses more of its grip;
+sliding tyres leave marks. The front wheels are drawn over the body with a yellow arrow along the way
+each one points, and the top-left readout gives the front road-wheel angle. Bottom right is the g-g diagram (half and full ring: 0.75 and 1.5 g).
+
+## How the engine is connected
+
+engine_simulator's engine runs inside the chassis at its own 25 us step (40 substeps per 1 ms chassis
+step). Each substep the adapter (`src/engsim_powertrain.hpp`):
+
+1. tells engine_simulator's drivetrain the car's speed, the differential carrier's speed and the
+   car's acceleration (its shift logic and launch control use them), with `tyreSlip` on so the clutch
+   sees only the carrier's inertia instead of the whole car;
+2. steps the engine (`engineSim::step`): combustion, crank, clutch, gearbox, shifts;
+3. takes the clutch torque times the gear and final drive ratio as the torque on the carrier, which
+   the chassis splits through the Torsen differential and halfshafts to the rear wheels.
+
+So the engine's own clutch slip, launch control, shift timing and rev limiter all act on the simulated
+car, and the car's wheel speeds act back on the engine. Traction control trims the engine through
+engine_simulator's `hostTrim` (its fuel share). The sound is engine_simulator's synthesis of that same
+engine state, one sample per substep.
+
+The gearbox and final drive come from engine_simulator's LFA (6-speed ASG, 3.417 x 1.259 final drive,
+0.340 m rolling radius). Two things are overridden for the car: the launch control's hold rpm
+(3800 rpm, see below) and the clutch's driven inertia (the carrier and side gears, 0.14 kg m^2).
+
+## Results against the real LFA
+
+`./car_sim --test all` with the engine_simulator engine (28 ok, 4 close, 0 off):
+
+| Test | Simulated | Real LFA |
+| --- | --- | --- |
+| 0-60 mph (1 ft rollout) | 3.63 s | Edmunds 3.6, C&D 3.6, MT 3.8 |
+| 0-100 km/h | 4.08 s | Lexus 3.7; Edmunds 0-60 mph 3.9 without rollout |
+| Quarter mile | 11.92 s at 126.4 mph | Edmunds 11.63 s at 123.2, C&D 11.7 at 125, MT 11.8 at 124 |
+| 0-200 km/h | 11.55 s | ~11 s |
+| Top speed | 325.9 km/h in 6th at 8836 rpm | Lexus 325 km/h |
+| 100-0 km/h braking | 32.85 m | AutoZeitung 32.3-33.5 m |
+| 60-0 mph braking | 102.4 ft | MT 94, Edmunds 106 ft |
+| 70-0 mph braking | 134.8 ft | C&D 164 ft, others scale to 128-144 ft |
+| Skidpad (300 ft) | 0.99 g | C&D 0.98, Edmunds 1.02, MT 1.05 g |
+| Understeer gradient | 0.76 deg/g | mild understeer expected |
+| Roll gradient | 1.29 deg/g | estimated 0.6-1.4 |
+| Step steer, yaw 90% time | 0.19 s, 3% overshoot | sports car 0.15-0.25 s |
+| Drag (coastdown fit) | CdA 0.59 m^2, 0.72 with wing up | Cd 0.31 x 1.9 m^2 |
+| Engine braking, 2nd at 5000 rpm | 0.19 g | 0.15-0.25 g expected |
+
+The "close" results: the quarter mile is about 0.2 s slow with a trap speed 1-3 mph high (the car
+pulls slightly harder at speed and launches slightly worse than the real one); 0-200 km/h is 0.5 s
+slower than the ~11 s quoted; with ABS off a locked-wheel stop is only 8% longer than with ABS (the
+plan expects 10-30%).
+
+### What is published and what is estimated
+
+Published (Lexus, road tests): wheelbase, tracks, kerb weight, weight split, steering ratio and turns,
+gear ratios and final drive, tyre sizes, drag area, Torsen differential, and the engine (built and
+calibrated in engine_simulator: 480 Nm at 6800 rpm and about 408 kW at 9000 rpm on its dyno).
+
+Estimated: CG height, inertias, unsprung masses, wheel inertias, spring rates (from ride
+frequencies), damping, anti-roll bars, roll centres, anti-dive/squat, camber and toe, brake torques,
+downforce and the wing's drag, every tyre coefficient, the Torsen bias ratio, driveline efficiency
+(0.88). The mass is the 1608 kg Edmunds weighed (with fuel) plus a 75 kg driver. The launch control
+holds 3800 rpm because Edmunds found the best launches near 3000 rpm and that 4500 rpm "just smokes the
+tires". `./car_sim --info` prints the full list.
+
+## Layout
+
+```
+car_sim.cpp                 command line
+Makefile
+app/drive.hpp               the drive window (SFML 3)
+src/math.hpp                vectors, matrices, quaternions
+src/tire.hpp                Pacejka tyre with load sensitivity, camber, combined slip, relaxation
+src/vehicle_params.hpp      every parameter a car has
+src/vehicle.hpp             the chassis: body, corners, suspension, steering, brakes, ABS, TC,
+                            differential, halfshafts, aero, integration
+src/powertrain.hpp          the powertrain interface and the torque-map engine
+src/engsim_powertrain.hpp   engine_simulator's engine as a powertrain (and its sound)
+src/cars.hpp                the list of cars
+src/cars/lexus_lfa.hpp      the LFA: chassis, tyres, aero, torque map, sources and estimates
+src/tests.hpp               the validation tests
+src/telemetry.hpp           CSV telemetry
+```
+
+## Adding a car
+
+1. Copy `src/cars/lexus_lfa.hpp` to `src/cars/<car>.hpp` and fill in its `vehicleParams` (and a
+   torque map for the map engine).
+2. Add a line to `carList()` in `src/cars.hpp`: id, name, the params function, the map engine, and the
+   engine_simulator engine type id (or `nullptr` for the map engine only) with its final drive and
+   rolling radius.
+3. `./car_sim --car <id> --test all`. The reference figures in `src/tests.hpp` are the LFA's; give
+   another car its own if you want the ok/close/off marks to mean something for it.
+
+## Left for later
+
+- Stability control (VDIM): traction control watches wheel slip only, so full throttle in a tight turn
+  can spin the car, as it can with VDIM switched off.
+- Road surfaces, kerbs and grass: the ground is uniform dry asphalt; `environment::mu` scales grip.
+- Tyre temperature and wear, brake fade.
+- Gamepad and steering wheel input in the drive window (keyboard only for now).
+- A 3D view.

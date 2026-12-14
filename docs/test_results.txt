@@ -1,0 +1,69 @@
+Lexus LFA, engine_simulator: lfa, chassis step 1.00 ms, powertrain substep 25 us
+
+[static] at rest on flat ground
+  front share of the weight                    49.00 %       ref Lexus 48:52 dry, Edmunds 50.1 with fuel [ok]
+  total tyre load / weight                      1.00         ref 1 (static balance)                 [ok]
+  pitch at rest                                 0.00 deg     ref 0 (design ride height)             [ok]
+  suspension travel from design, front         -0.13 mm      ref 0                                  [ok]
+  CG height                                     0.45 m       estimate
+
+[ride] body pushed down 50 mm at rest and let go
+  heave frequency (damped)                      1.86 Hz      ref springs in series with the tyres   [ok]
+  overshoot above rest                         11.84 mm      ref plan: well damped (~0.3-0.6 of critical) [ok]
+  design ride frequency, front                  1.75 Hz      estimate (springs alone)
+  design ride frequency, rear                   1.95 Hz      estimate (springs alone)
+
+[coastdown] in neutral: 140 -> 45 km/h (wing up), 78 -> 20 km/h (wing down)
+  aero drag C v^2, wing down (Cd A from fit)      0.59 m2      ref Cd 0.31 x 1.9 m2 = 0.59            [ok]
+  aero drag C v^2, wing up (Cd A from fit)      0.72 m2      ref 0.59 + wing (estimate)             [ok]
+  rolling resistance A, wing down             166.21 N       ref crr ~0.010-0.012 of the weight     [ok]
+
+[acceleration] full throttle from rest, automatic, traction control on
+  0-100 km/h, launch control                    4.08 s       ref Lexus 3.7; Edmunds 0-60 mph 3.9 without rollout [ok]
+  0-60 mph (1 ft rollout), launch control       3.63 s       ref Edmunds 3.6, C&D 3.6, MT 3.8       [ok]
+  quarter mile                                 11.92 s       ref Edmunds 11.63, C&D 11.7, MT 11.8   [close]
+  quarter mile trap speed                     126.42 mph     ref Edmunds 123.2, MT 124, C&D 125     [close]
+  0-160 km/h                                    7.80 s       
+  0-200 km/h                                   11.55 s       ref tests ~11 (engine_simulator carSpec 9.5-12.5) [close]
+  standing kilometre                           21.09 s       
+  0-100 km/h, no launch control                 4.22 s       ref a few tenths behind the launch-control run [ok]
+
+[top speed] full throttle from 200 km/h in the automatic, 60 s
+  top speed                                   325.92 km/h    ref Lexus 325                          [ok]
+  rpm at top speed                           8836.91 rpm     in gear 6 (Lexus: 6th, limiter 9000 rpm)
+
+[braking] full pedal in a straight line
+  100-0 km/h, ABS                              32.85 m       ref AutoZeitung 32.3-33.5              [ok]
+    mean deceleration                           1.20 g       
+  60-0 mph, ABS                               102.43 ft      ref MT 94, Edmunds 106                 [ok]
+  70-0 mph, ABS                               134.82 ft      ref C&D 164; MT/Edmunds 60-0 scale to 128-144 [ok]
+  100-0 km/h, ABS off (wheels lock)            35.50 m       ref plan: 10-30% longer than with ABS  [close]
+    wheels locked                               1.00         1: yes
+
+[skidpad] 300 ft (91.4 m) circle, speed raised 0.1 m/s each second
+  steady-state lateral acceleration             0.99 g       ref C&D 0.98, Edmunds 1.02, MT 1.05    [ok]
+  understeer gradient (road wheel)              0.76 deg/g   ref plan: mild understeer, sports car 0.5-2 [ok]
+  roll gradient                                 1.29 deg/g   ref low mid-engine car, estimated 0.6-1.4 [ok]
+  points on the line                          317.00         
+
+[step steer] 80 km/h, steering stepped in 0.1 s to a 0.4 g turn
+  steering wheel angle for 0.4 g               22.76 deg     
+  yaw rate response time (90%)                  0.19 s       ref plan: sports car 0.15-0.25         [ok]
+  lateral acceleration response time (90%)      0.37 s       ref plan: a little after the yaw rate  [ok]
+  yaw rate overshoot                            3.43 %       ref plan: small, well damped           [ok]
+  left/right symmetry of the yaw rate           0.00 %       ref plan: equal and opposite           [ok]
+
+[engine braking] 2nd gear at 5000 rpm, throttle closed, clutch engaged (manual)
+  deceleration                                  0.19 g       ref plan: measure; a 4.8 l V10 in 2nd ~0.15-0.25 g [ok]
+  speed at the start                           64.61 km/h    
+
+[slope] parked on a 20% grade, brake pedal at 40%, 60 s
+  creep in 60 s                                 0.00 mm      ref plan: < 1 mm                       [ok]
+
+[numerics]
+  determinism (bit-identical repeat)            1.00         ref plan: identical                    [ok]
+  braking distance change, dt halved            0.02 %       ref plan: < 1% (firm stop, no ABS)     [ok]
+  same with ABS at full pedal                   1.74 %       
+  speed 3-5 s after braking from 2 m/s          0.00 mm/s    ref plan: stops, no creep              [ok]
+
+28 ok, 4 close, 0 off

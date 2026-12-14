@@ -1,0 +1,19 @@
+# build output (make rebuilds these)
+/car_sim
+/car_sim_map
+*.o
+*.dSYM/
+
+# telemetry from ./car_sim --test all --csv <dir> (any folder name can be used; these are the usual ones)
+*.csv
+/out/
+/csv/
+
+# screenshots from ./car_sim --screenshot (the README's picture in docs/ is kept)
+/*.png
+
+# editors and OS
+.DS_Store
+.vscode/
+.idea/
+*.swp
