@@ -8,6 +8,8 @@ or a simple torque map.
 
 The first car is the **Lexus LFA**, driven by engine_simulator's `lfa` engine (the 1LR-GUE V10).
 
+![The LFA in a 1 g left turn, its wing up](docs/drive_screenshot.png)
+
 ## Build
 
 Put this folder next to `engine_simulator` (or pass `ENGSIM=/path/to/engine_simulator`).
@@ -31,7 +33,7 @@ make car_sim_map
 ## Run
 
 ```sh
-./car_sim --drive              # drive the LFA in a window, with the V10's sound
+./car_sim --drive              # drive the LFA in a 3D window, with the V10's sound
 ./car_sim --test all           # the plan's validation tests
 ./car_sim --test braking       # one test: static ride coastdown accel topspeed braking skidpad
                                #           stepsteer enginebraking slope numerics
@@ -39,6 +41,7 @@ make car_sim_map
 ./car_sim --info               # the car's parameters, what is published and what is estimated
 ./car_sim --engine map ...     # use the torque-map engine instead of engine_simulator's
 ./car_sim --screenshot a.png   # the window drives itself for 6 s, saves a picture and quits
+./car_sim --camera orbit ...   # --drive, --screenshot: start in chase (default), bonnet, orbit, top or top-car
 ```
 
 ### Drive keys
@@ -54,13 +57,24 @@ make car_sim_map
 | M | automatic / manual, C clutch (manual) |
 | X | automatic: sport shifts; manual: DCT (E/Q shift without the clutch, the box works it; engine_simulator engines) |
 | T, B | traction control, ABS on/off |
-| R | back to the start, P pause, V rotate the view with the car |
-| + / - | zoom, H sound on/off, F1 help, Esc quit |
+| R | back to the start, P pause |
+| V | next camera: chase, bonnet, orbit, top (north up), top turning with the car |
+| Mouse drag, wheel or + / - | look round the car (orbit camera), zoom |
+| H | sound on/off, F1 help, Esc quit |
+
+The window shows the simulation's own state: the body heaves, pitches and rolls on its springs, and each
+wheel travels, steers, cambers and spins as the chassis says (its spokes blur once they turn too fast to
+follow). The wing rises when the aerodynamics raise it, and the brake lamps follow the pedal. Sliding
+tyres leave marks, and smoke when they scrub hard enough.
 
 The ground is flat dry asphalt everywhere; the circuit and the yellow 300 ft skidpad circle are painted
-lines. Wheels turn from green to red as their tyre uses more of its grip;
-sliding tyres leave marks. The front wheels are drawn over the body with a yellow arrow along the way
-each one points, and the top-left readout gives the front road-wheel angle. Bottom right is the g-g diagram (half and full ring: 0.75 and 1.5 g).
+lines. The kerbs, the grass beyond the proving ground and everything standing on it are only drawn: they
+grip like the asphalt and nothing is solid.
+
+Bottom left are the tyres from above, the front ones turned to their steer angle: green to red as each
+uses more of its grip (bright red: locked), beside a bar for the load it carries (the tick is its load at
+rest). The top-left readout gives the front road-wheel angle. Bottom right is the g-g diagram (half and
+full ring: 0.75 and 1.5 g).
 
 ## How the engine is connected
 
@@ -127,7 +141,11 @@ tires". `./car_sim --info` prints the full list.
 ```
 car_sim.cpp                 command line
 Makefile
-app/drive.hpp               the drive window (SFML 3)
+app/drive.hpp               the drive window (SFML 3): controls, the real-time loop, the readouts
+app/gfx.hpp                 the 3D renderer (OpenGL 2.1): light, shadows, sky, ground, marks, smoke
+app/car_model.hpp           the car's 3D model, built in code from the LFA's outline curves
+app/scene.hpp               the circuit, the skidpad and what stands around them
+app/camera.hpp              the cameras
 src/math.hpp                vectors, matrices, quaternions
 src/tire.hpp                Pacejka tyre with load sensitivity, camber, combined slip, relaxation
 src/vehicle_params.hpp      every parameter a car has
@@ -148,14 +166,17 @@ src/telemetry.hpp           CSV telemetry
 2. Add a line to `carList()` in `src/cars.hpp`: id, name, the params function, the map engine, and the
    engine_simulator engine type id (or `nullptr` for the map engine only) with its final drive and
    rolling radius.
-3. `./car_sim --car <id> --test all`. The reference figures in `src/tests.hpp` are the LFA's; give
+3. The window draws it with the LFA's body stretched to its length, width, height, wheelbase and
+   overhang, on wheels sized from the tyres (`name` is read as `265/35 R20`). For a shape of its own,
+   write it a `bodyCurves` in `app/car_model.hpp`.
+4. `./car_sim --car <id> --test all`. The reference figures in `src/tests.hpp` are the LFA's; give
    another car its own if you want the ok/close/off marks to mean something for it.
 
 ## Left for later
 
 - Stability control (VDIM): traction control watches wheel slip only, so full throttle in a tight turn
   can spin the car, as it can with VDIM switched off.
-- Road surfaces, kerbs and grass: the ground is uniform dry asphalt; `environment::mu` scales grip.
+- Road surfaces, kerbs and grass that feel like it (they are only drawn): the ground is uniform dry
+  asphalt; `environment::mu` scales grip.
 - Tyre temperature and wear, brake fade.
 - Gamepad and steering wheel input in the drive window (keyboard only for now).
-- A 3D view.

@@ -18,7 +18,7 @@ inline vehicleParams lexusLfa() {
     vehicleParams p;
     p.name = "Lexus LFA";
     p.mass = 1680.0;              // Edmunds weighed its car at 3546 lb (1608 kg) with fuel, plus a 75 kg driver
-    p.length = 4.505; p.width = 1.895; p.frontOverhang = 0.965;   // Lexus (overhang estimated)
+    p.length = 4.505; p.width = 1.895; p.height = 1.220; p.frontOverhang = 0.965;   // Lexus (overhang estimated)
     p.frontWeight = 0.49;         // Lexus quotes 48:52 dry, Edmunds weighed 50.1% front with fuel
     p.cgHeight = 0.45;            // estimate: low front-mid-engine car with a dry sump
     p.wheelbase = 2.605;

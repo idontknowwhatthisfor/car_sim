@@ -18,7 +18,7 @@ static void usage() {
         "modes:\n"
         "  --test <name|all>   validation tests: static ride coastdown accel topspeed braking skidpad\n"
         "                      stepsteer enginebraking slope numerics (exit code 1 if any is off)\n"
-        "  --drive             interactive window with engine sound (needs the SFML build)\n"
+        "  --drive             interactive 3D window with engine sound (needs the SFML build)\n"
         "  --run <seconds>     full-throttle run from rest, telemetry to --csv (or stdout summary)\n"
         "  --screenshot <png>  the window drives itself for 6 s, saves a picture and quits\n"
         "  --info              parameters, published figures and estimates\n"
@@ -27,7 +27,8 @@ static void usage() {
         "  --engine engsim     engine_simulator's engine (default when built with it)\n"
         "  --engine map        the car's torque-map engine (no engine_simulator needed)\n"
         "  --csv <dir>         write each test's telemetry as <dir>/<test>.csv\n"
-        "  --dt <ms>           chassis step (default 1 ms)\n");
+        "  --dt <ms>           chassis step (default 1 ms)\n"
+        "  --camera <name>     --drive, --screenshot: start in chase (default), bonnet, orbit, top or top-car\n");
 }
 
 static void info(const std::string &id, engineKind k) {
@@ -55,7 +56,7 @@ static void info(const std::string &id, engineKind k) {
 
 int main(int argc, char **argv) {
     testContext ctx;
-    std::string mode, arg, shot;
+    std::string mode, arg, shot, camera;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         auto next = [&]() -> std::string {
@@ -74,6 +75,7 @@ int main(int argc, char **argv) {
         else if (a == "--run") { mode = "run"; arg = next(); }
         else if (a == "--drive") mode = "drive";
         else if (a == "--screenshot") { mode = "drive"; shot = next(); }
+        else if (a == "--camera") camera = next();
         else if (a == "--info") mode = "info";
         else if (a == "--list") mode = "list";
         else if (a == "-h" || a == "--help") { usage(); return 0; }
@@ -101,7 +103,7 @@ int main(int argc, char **argv) {
         }
         if (mode == "drive") {
 #ifdef CS_WITH_SFML
-            return driveApp(ctx.car, ctx.engine, shot);
+            return driveApp(ctx.car, ctx.engine, shot, camera);
 #else
             std::fprintf(stderr, "this build has no window (build with `make`, which needs SFML 3)\n");
             return 2;

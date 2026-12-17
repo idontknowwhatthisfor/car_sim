@@ -88,7 +88,7 @@ struct vehicleParams {
     double frontWeight = 0.55;     // share of the static weight on the front axle
     double cgHeight = 0.50;        // m
     double wheelbase = 2.6;        // m
-    double length = 4.5, width = 1.85, frontOverhang = 0.9;   // m, the body's outline (drawing only)
+    double length = 4.5, width = 1.85, height = 1.30, frontOverhang = 0.9;   // m, the body's outline (drawing only)
     double Ixx = 500, Iyy = 2000, Izz = 2200;   // kg m^2, sprung mass about its CG
     axleParams front, rear;
     aeroParams aero;
