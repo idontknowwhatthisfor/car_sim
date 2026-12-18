@@ -98,7 +98,7 @@ private:
 
     struct rgba { float r, g, b, a = 1.f; };
     static void quad(std::vector<decalVertex> &d, const vec3 &a, const vec3 &b, const vec3 &c, const vec3 &e, rgba k) {
-        auto v = [&](const vec3 &p) { return decalVertex{static_cast<float>(p.x), static_cast<float>(p.y), k.r, k.g, k.b, k.a}; };
+        auto v = [&](const vec3 &p) { return decalVertex{static_cast<float>(p.x), static_cast<float>(p.y), 0.f, k.r, k.g, k.b, k.a}; };
         for (const vec3 &p : {a, b, c, a, c, e}) d.push_back(v(p));
     }
     // a band between two offsets left of the track's centre line; `pick` colours each piece (alpha 0: none)
@@ -192,9 +192,9 @@ private:
             double a = 2 * PI * i / SEG, b = 2 * PI * (i + 1) / SEG;
             auto rim = [&](double t) { return c + away * (std::cos(t) * (reach + radius * .4)) + side * (std::sin(t) * radius); };
             vec3 p = rim(a), q = rim(b);
-            d.push_back({static_cast<float>(c.x), static_cast<float>(c.y), .008f, .014f, .008f, dark});
-            d.push_back({static_cast<float>(p.x), static_cast<float>(p.y), .008f, .014f, .008f, 0.f});
-            d.push_back({static_cast<float>(q.x), static_cast<float>(q.y), .008f, .014f, .008f, 0.f});
+            d.push_back({static_cast<float>(c.x), static_cast<float>(c.y), 0.f, .008f, .014f, .008f, dark});
+            d.push_back({static_cast<float>(p.x), static_cast<float>(p.y), 0.f, .008f, .014f, .008f, 0.f});
+            d.push_back({static_cast<float>(q.x), static_cast<float>(q.y), 0.f, .008f, .014f, .008f, 0.f});
         }
     }
 

@@ -12,7 +12,8 @@ The first car is the **Lexus LFA**, driven by engine_simulator's `lfa` engine (t
 
 ## Build
 
-Put this folder next to `engine_simulator` (or pass `ENGSIM=/path/to/engine_simulator`).
+Put this folder next to `engine_simulator` and `tracks` (or pass `ENGSIM=/path/to/engine_simulator`,
+`TRACKS=/path/to/tracks`; `tracks` is the circuit shared with motorcycle_sim).
 You need a C++20 compiler and SFML 3 (the same SFML engine_simulator uses).
 
 ```sh
@@ -42,6 +43,10 @@ make car_sim_map
 ./car_sim --engine map ...     # use the torque-map engine instead of engine_simulator's
 ./car_sim --screenshot a.png   # the window drives itself for 6 s, saves a picture and quits
 ./car_sim --camera orbit ...   # --drive, --screenshot: start in chase (default), bonnet, orbit, top or top-car
+./car_sim --drive --assist off # start with the steering assist off (G still toggles it)
+./car_sim --drive --assist 60  # a held key uses 60 % of the front grip instead of 95 %
+./car_sim --drive --grip 1.3   # road grip multiplier (1 = dry asphalt)
+./car_sim --drive --track flat # the old flat proving ground instead of the circuit
 ```
 
 ### Drive keys
@@ -67,9 +72,16 @@ wheel travels, steers, cambers and spins as the chassis says (its spokes blur on
 follow). The wing rises when the aerodynamics raise it, and the brake lamps follow the pedal. Sliding
 tyres leave marks, and smoke when they scrub hard enough.
 
-The ground is flat dry asphalt everywhere; the circuit and the yellow 300 ft skidpad circle are painted
-lines. The kerbs, the grass beyond the proving ground and everything standing on it are only drawn: they
-grip like the asphalt and nothing is solid.
+The car drives on the circuit from `../tracks` (`track.hpp`, shared with motorcycle_sim): 5.4 km through
+hills, with banked corners, kerbs, run-off, gravel traps, grass and concrete barriers. It starts on the
+grid 30 m before the start gantry, and R takes it back there. The physics feels the same track the
+window draws: each tyre stands on the surface's own height and slope (with its small bumps). Kerbs grip
+94 % as well as the asphalt, run-off 97 %, gravel 45 % and grass 36 %, and gravel and grass also drag at
+the wheels. The barriers are solid, and so is the ground under a car that rolls over.
+
+`--track flat` gives the old proving ground: flat dry asphalt everywhere, the circuit and the yellow
+300 ft skidpad circle only painted lines, and nothing solid. The validation tests always run on flat
+ground.
 
 Bottom left are the tyres from above, the front ones turned to their steer angle: green to red as each
 uses more of its grip (bright red: locked), beside a bar for the load it carries (the tick is its load at
@@ -144,13 +156,16 @@ Makefile
 app/drive.hpp               the drive window (SFML 3): controls, the real-time loop, the readouts
 app/gfx.hpp                 the 3D renderer (OpenGL 2.1): light, shadows, sky, ground, marks, smoke
 app/car_model.hpp           the car's 3D model, built in code from the LFA's outline curves
-app/scene.hpp               the circuit, the skidpad and what stands around them
+app/scene.hpp               the flat proving ground (--track flat): its painted circuit, the skidpad, trees
+app/track_world.hpp         the circuit from ../tracks as meshes: road, kerbs, land, barriers, trees, gantry
 app/camera.hpp              the cameras
 src/math.hpp                vectors, matrices, quaternions
 src/tire.hpp                Pacejka tyre with load sensitivity, camber, combined slip, relaxation
 src/vehicle_params.hpp      every parameter a car has
 src/vehicle.hpp             the chassis: body, corners, suspension, steering, brakes, ABS, TC,
-                            differential, halfshafts, aero, integration
+                            differential, halfshafts, aero, integration, barrier and body contacts
+src/terrain.hpp             what the tyres stand on when the ground is not flat
+src/track_terrain.hpp       the circuit from ../tracks as a terrain, and the car's place on its grid
 src/powertrain.hpp          the powertrain interface and the torque-map engine
 src/engsim_powertrain.hpp   engine_simulator's engine as a powertrain (and its sound)
 src/cars.hpp                the list of cars
@@ -176,7 +191,8 @@ src/telemetry.hpp           CSV telemetry
 
 - Stability control (VDIM): traction control watches wheel slip only, so full throttle in a tight turn
   can spin the car, as it can with VDIM switched off.
-- Road surfaces, kerbs and grass that feel like it (they are only drawn): the ground is uniform dry
-  asphalt; `environment::mu` scales grip.
+- On the flat proving ground (`--track flat`) the kerbs and grass are only drawn; the circuit has real
+  surfaces. A crash is a stiff spring with friction, not crumpling, and a wheel goes through the ground
+  rather than breaking.
 - Tyre temperature and wear, brake fade.
 - Gamepad and steering wheel input in the drive window (keyboard only for now).

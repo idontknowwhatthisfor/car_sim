@@ -9,6 +9,7 @@
 #include "../src/vehicle.hpp"
 #include "gfx.hpp"
 #include <algorithm>
+#include <functional>
 #include <string>
 
 namespace cs::gfx {
@@ -18,6 +19,8 @@ public:
     enum mode { CHASE, BONNET, ORBIT, TOP, TOP_CAR, MODES };
     mode current = CHASE;
     vec3 bonnetEye{0.9, 0, 0.6};   // body frame (carModel::bonnetEye)
+    // the ground's height anywhere, so the cameras stay above it (flat by default)
+    std::function<double(double, double)> groundAt = [](double, double) { return 0.0; };
 
     static const char *nameOf(int m) {
         static const char *names[] = {"chase", "bonnet", "orbit", "top", "top-car"};
@@ -64,7 +67,8 @@ public:
         swing += std::remainder(to - swing, 2.0 * PI) * (1.0 - std::exp(-dt / 0.16));
         push += (clampd(car.accelBody().x / G, -1.3, 1.0) - push) * (1.0 - std::exp(-dt / 0.35));
 
-        const vec3 at{car.pos.x, car.pos.y, car.hs};
+        const vec3 at{car.pos.x, car.pos.y, car.groundZ + car.hs};
+        auto above = [&](vec3 e, double clear) { e.z = std::max(e.z, groundAt(e.x, e.y) + clear); return e; };
         const vec3 up{0, 0, 1};
         auto dir = [](double a) { return vec3{std::cos(a), std::sin(a), 0}; };
         const double fast = std::min(1.0, v / 80.0);
@@ -80,7 +84,7 @@ public:
         case ORBIT: {
             vec3 to0 = at + up * 0.12;
             vec3 eye = to0 - dir(swing + orbitYaw) * (orbitDist * std::cos(orbitPitch)) + up * (orbitDist * std::sin(orbitPitch));
-            eye.z = std::max(eye.z, 0.15);
+            eye = above(eye, 0.15);
             p = viewpoint::lookAt(eye, to0, up, static_cast<float>(42 * DEG), aspect);
             break;
         }
@@ -97,7 +101,7 @@ public:
         default: {
             double d = chaseDist * (1.0 + 0.10 * fast + 0.07 * push);
             vec3 f = dir(swing);
-            vec3 eye = at - f * d + up * (0.24 * chaseDist + 0.15);
+            vec3 eye = above(at - f * d + up * (0.24 * chaseDist + 0.15), 0.6);
             p = viewpoint::lookAt(eye, at + f * 3.0 - up * 0.15, up, static_cast<float>((44 + 14 * fast * fast) * DEG), aspect);
         }
         }

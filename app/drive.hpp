@@ -1,7 +1,9 @@
 // Interactive mode: drive the car in a 3D window, with engine_simulator's engine sound.
 //
-// The ground is flat dry asphalt everywhere (the grass included); the circuit and the skidpad circle are
-// painted lines to drive along, not walls. The chassis runs at its normal 1 ms step in real time (the
+// The car drives on the circuit from ../tracks (app/track_world.hpp): hills, banked corners, kerbs,
+// run-off, gravel and grass with their own grip, and solid barriers. With track "flat" it is the old
+// proving ground instead: flat dry asphalt everywhere (the grass included), the circuit and the skidpad
+// circle only painted lines. The chassis runs at its normal 1 ms step in real time (the
 // engine inside it at 25 us), so what you feel is exactly what the headless tests measure, and what you
 // see is its state: the body's heave, pitch and roll, each wheel's travel, steer, camber and spin.
 //
@@ -20,6 +22,7 @@
 #include "camera.hpp"
 #include "car_model.hpp"
 #include "scene.hpp"
+#include "track_world.hpp"
 #include <SFML/Graphics.hpp>
 #include <SFML/Window.hpp>
 #include <algorithm>
@@ -68,15 +71,27 @@ struct tyreTrail {
 
 }  // namespace drive_detail
 
+// assistShare: share of the front grip a held steering key uses, 0 starts with the assist off; grip: road mu
 // screenshot: drive itself for `scriptSeconds` (full throttle, then a turn), save the window there and quit
 inline int driveApp(const std::string &carId, engineKind kind, const std::string &screenshot = {}, const std::string &camera = {},
-                    double scriptSeconds = 6.0) {
+                    double assistShare = 0.95, double grip = 1.0, const std::string &trackName = "circuit", double scriptSeconds = 6.0) {
     using namespace drive_detail;
     using K = sf::Keyboard::Key;
     std::unique_ptr<vehicle> car = makeCar(carId, kind);
     const vehicleParams &P = car->P;
+    car->env.mu = grip;
+    // the circuit: the car on its grid, the barriers solid (track "flat": the proving ground)
+    std::unique_ptr<trackTerrain> circuit;
+    if (trackName == "circuit") {
+        circuit = std::make_unique<trackTerrain>();
+        circuit->placeOnGrid(*car);
+    } else if (trackName != "flat") {
+        std::fprintf(stderr, "no track '%s': circuit (../tracks) or flat\n", trackName.c_str());
+        return 2;
+    }
 
     gfx::cameraRig rig;
+    if (circuit) rig.groundAt = [&](double x, double y) { return circuit->height(x, y); };
     if (!camera.empty() && !rig.choose(camera)) {
         std::fprintf(stderr, "no camera '%s':", camera.c_str());
         for (int m = 0; m < gfx::cameraRig::MODES; m++) std::fprintf(stderr, " %s", gfx::cameraRig::nameOf(m));
@@ -110,7 +125,9 @@ inline int driveApp(const std::string &carId, engineKind kind, const std::string
     gfx::renderer ren;
     ren.init();
     gfx::scene world;
-    world.build(ren);
+    gfx::trackWorld trackMesh;
+    if (circuit) trackMesh.build(ren, circuit->t);
+    else world.build(ren);
     gfx::carModel model;
     model.build(*car);
     rig.bonnetEye = model.bonnetEye();
@@ -123,8 +140,9 @@ inline int driveApp(const std::string &carId, engineKind kind, const std::string
     // controls as the keyboard builds them up
     controls ctl;
     double throttle = 0, brake = 0, steerWheel = 0;
-    steerAssist assist;          // keyboard steering that works the front tyres at 95 % of their grip
-    bool assistOn = true;
+    steerAssist assist;          // keyboard steering that works the front tyres at a share of their grip
+    bool assistOn = assistShare > 0.0;
+    if (assistOn) assist.share = assistShare;   // otherwise G turns it on at its default
     int steerKey = 0;
     bool paused = false, help = true;
     const double lock = P.steering.maxRoad() * P.steering.ratio;   // steering wheel rad at full lock
@@ -326,16 +344,19 @@ inline int driveApp(const std::string &carId, engineKind kind, const std::string
         ren.lamps = {braking ? 12.f : 0.f, ignitionOn ? 2.5f : 0.f, ignitionOn ? 1.2f : 0.f, 0.f};
         ren.setView(eye, static_cast<int>(ws.x), static_cast<int>(ws.y));
         ren.beginShadows(car->pos);
-        world.shadow(ren);
+        if (circuit) trackMesh.shadow(ren, car->pos);
+        else world.shadow(ren);
         model.shadow(ren, *car);
         ren.endShadows();
         double roll, pitch, yaw;
         car->attitude(roll, pitch, yaw);
-        float lifted = static_cast<float>(std::max(0.0, car->pos.z - car->hs) / 0.6);
+        float lifted = static_cast<float>(std::max(0.0, car->pos.z - car->groundZ - car->hs) / 0.6);
         ren.begin(car->pos, yaw, static_cast<float>(P.length * 0.5), static_cast<float>(P.width * 0.5), std::max(0.f, 1.f - lifted), car->time);
-        world.drawGround(ren);
+        if (circuit) trackMesh.drawGround(ren);
+        else world.drawGround(ren);
         ren.marks(marks);
-        world.draw(ren);
+        if (circuit) trackMesh.draw(ren);
+        else world.draw(ren);
         model.draw(ren, *car, paused ? 0.0 : frame);
         ren.smoke(puffs);
         ren.end();

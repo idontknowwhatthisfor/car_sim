@@ -8,6 +8,9 @@
 // One frame: shadows() draws what casts a shadow into the sun's depth map; begin() draws the sky and the
 // ground; decals() and marks() paint on the ground in order, without depth (it is flat and the camera is
 // above it, so nothing on it can z-fight); mesh() draws solid things; smoke() last.
+//
+// With flatGround off (the circuit: hills, app/track_world.hpp) begin() draws only the sky, the land is
+// world() meshes, and decals are depth-tested, pulled a little towards the camera.
 #pragma once
 #include "../src/math.hpp"
 #include <SFML/OpenGL.hpp>
@@ -178,9 +181,9 @@ struct meshData {
     }
 };
 
-// paint on the ground: position (world) and colour with alpha
+// paint on the ground: position (world; z only counts without flatGround) and colour with alpha
 struct decalVertex {
-    float x, y, r, g, b, a;
+    float x, y, z, r, g, b, a;
 };
 
 struct gpuBuffer {
@@ -208,7 +211,7 @@ struct markRing {
     // the quad between two edges across the tyre, each with its own darkness
     void add(const vec3 &l0, const vec3 &r0, float a0, const vec3 &l1, const vec3 &r1, float a1) {
         auto v = [](const vec3 &p, float a) {
-            return decalVertex{static_cast<float>(p.x), static_cast<float>(p.y), 0.012f, 0.012f, 0.013f, a};
+            return decalVertex{static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z + 0.01), 0.012f, 0.012f, 0.013f, a};
         };
         const decalVertex q[6] = {v(l0, a0), v(r0, a0), v(r1, a1), v(l0, a0), v(r1, a1), v(l1, a1)};
         if (!buf.vbo) buf.upload(std::vector<decalVertex>(static_cast<std::size_t>(CAPACITY) * 6), GL_DYNAMIC_DRAW);
@@ -309,6 +312,9 @@ varying vec3 vPos, vNor, vCol;
 varying vec2 vMat;
 uniform vec4 uLamps;
 uniform float uAlpha;
+uniform sampler2D uNoise;
+uniform float uGrain;             // 1: land and road, given the flat ground's grain (uWrap as there)
+uniform vec2 uWrap;
 void main() {
     vec3 v = normalize(-vPos), n = normalize(vNor);
     if (dot(n, v) < 0.0) n = -n;
@@ -317,6 +323,12 @@ void main() {
     float gloss = vMat.x;
     // under clear coat the colour deepens towards the edges
     vec3 base = vCol * mix(1.0, 0.50 + 0.50 * max(dot(n, v), 0.0), gloss);
+    if (uGrain > 0.5) {
+        vec2 w = vPos.xy + uWrap;
+        float grain = texture2D(uNoise, w / 1.25).g, broad = texture2D(uNoise, w / 160.0).b;
+        float mid = 0.5 * (texture2D(uNoise, w * (75.0 / 1280.0)).r + texture2D(uNoise, w.yx * (29.0 / 1280.0)).b);
+        base *= 0.20 + 0.60 * grain + 0.45 * mid + 0.45 * broad;
+    }
     vec3 c = base * (uSunCol * sun + mix(uGroundAmb, uSkyAmb, n.z * 0.5 + 0.5));
     if (gloss > 0.0) {
         float f = (0.05 + 0.95 * pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 5.0)) * gloss;
@@ -525,6 +537,8 @@ public:
     f3 skyAmb{0.50f, 0.58f, 0.72f}, groundAmb{0.20f, 0.20f, 0.19f}, groundCol{0.15f, 0.155f, 0.165f};
     // the asphalt's outline, a rounded rectangle (world)
     double padX = 0, padY = 0, padHalfX = 500, padHalfY = 500;
+    // false: no flat ground plane, the land is drawn with world()
+    bool flatGround = true;
     // brightness of the lamp groups (material::lamp 1..4)
     std::array<float, 4> lamps{};
 
@@ -627,8 +641,8 @@ public:
 
         glEnable(GL_DEPTH_TEST);
         glDepthMask(GL_TRUE);
+        if (!flatGround) return;
         use(groundProg);
-        auto wrap = [](double a) { return static_cast<float>(a - std::floor(a / PERIOD) * PERIOD); };
         f3 c = rel(car), pad = rel({padX, padY, 0});
         groundProg.set("uWrap", wrap(view.eye.x), wrap(view.eye.y));
         groundProg.set("uPadCentre", pad.x, pad.y);
@@ -648,23 +662,32 @@ public:
         use(groundProg);
         groundProg.set("uPaint", 1.f);
         groundProg.set("uOffset", rel({0, 0, 0}));
-        glDisable(GL_DEPTH_TEST);
+        if (flatGround) glDisable(GL_DEPTH_TEST);
+        else {
+            glDepthMask(GL_FALSE);
+            glEnable(GL_POLYGON_OFFSET_FILL);
+            glPolygonOffset(-1.f, -4.f);
+        }
         blend(true);
         glBindBuffer(GL_ARRAY_BUFFER, b.vbo);
-        attrib(0, 2, sizeof(decalVertex), 0);
-        attrib(4, 4, sizeof(decalVertex), 2 * sizeof(float));
+        attrib(0, flatGround ? 2 : 3, sizeof(decalVertex), 0);
+        attrib(4, 4, sizeof(decalVertex), 3 * sizeof(float));
         glDrawArrays(GL_TRIANGLES, first, count);
         attribsOff();
         blend(false);
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        glDepthMask(GL_TRUE);
         glEnable(GL_DEPTH_TEST);
     }
     void marks(const markRing &r) { decals(r.buf, 0, r.used * 6); }
 
-    void mesh(const gpuBuffer &b, const m4 &model, float alpha = 1.f) {
+    void mesh(const gpuBuffer &b, const m4 &model, float alpha = 1.f, bool grain = false) {
         if (!b.count || alpha <= 0.f) return;
         use(meshProg);
         meshProg.set("uModel", model);
         meshProg.set("uAlpha", alpha);
+        meshProg.set("uGrain", grain ? 1.f : 0.f);
+        meshProg.set("uWrap", wrap(view.eye.x), wrap(view.eye.y));
         glUniform4fv(meshProg.loc("uLamps"), 1, lamps.data());
         if (alpha < 1.f) blend(true);
         glBindBuffer(GL_ARRAY_BUFFER, b.vbo);
@@ -675,6 +698,14 @@ public:
         glDrawArrays(GL_TRIANGLES, 0, b.count);
         attribsOff();
         if (alpha < 1.f) blend(false);
+    }
+    // the land and the road (world coordinates), with the ground's grain
+    void world(const gpuBuffer &b) { mesh(b, translation(rel({0, 0, 0})), 1.f, true); }
+    // is a sphere (world) at least partly in front of the camera, and nearer than far?
+    bool wants(const vec3 &c, double radius, double far = 1e9) const {
+        vec3 d = c - view.eye;
+        double ahead = d.x * view.fwd.x + d.y * view.fwd.y + d.z * view.fwd.z;
+        return ahead > -radius && len(d) - radius < far;
     }
 
     template <class Puffs> void smoke(const Puffs &puffs) {
@@ -725,6 +756,7 @@ private:
     m4 viewProj = m4::identity(), lightViewProj = m4::identity(), shadowMat = m4::identity();
     bool shadowOn = false;
 
+    static float wrap(double a) { return static_cast<float>(a - std::floor(a / PERIOD) * PERIOD); }
     static void attrib(GLuint i, GLint n, std::size_t stride, std::size_t off) {
         glEnableVertexAttribArray(i);
         glVertexAttribPointer(i, n, GL_FLOAT, GL_FALSE, static_cast<GLsizei>(stride), reinterpret_cast<const void *>(off));

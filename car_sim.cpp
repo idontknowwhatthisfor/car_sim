@@ -7,10 +7,22 @@
 #include "app/drive.hpp"
 #endif
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 
 using namespace cs;
+
+// the whole of s as a number in [lo, hi], or exit with a message
+static double numberIn(const std::string &opt, const std::string &s, double lo, double hi) {
+    char *end = nullptr;
+    double v = std::strtod(s.c_str(), &end);
+    if (s.empty() || *end || !(v >= lo && v <= hi)) {
+        std::fprintf(stderr, "%s: '%s' is not a number from %g to %g\n", opt.c_str(), s.c_str(), lo, hi);
+        std::exit(2);
+    }
+    return v;
+}
 
 static void usage() {
     std::printf(
@@ -28,7 +40,10 @@ static void usage() {
         "  --engine map        the car's torque-map engine (no engine_simulator needed)\n"
         "  --csv <dir>         write each test's telemetry as <dir>/<test>.csv\n"
         "  --dt <ms>           chassis step (default 1 ms)\n"
-        "  --camera <name>     --drive, --screenshot: start in chase (default), bonnet, orbit, top or top-car\n");
+        "  --camera <name>     --drive, --screenshot: start in chase (default), bonnet, orbit, top or top-car\n"
+        "  --assist off|<1-100> --drive: steering assist off, or the %% of front grip a held key uses (default 95)\n"
+        "  --grip <0.1-3>      --drive: road grip multiplier (default 1 = dry asphalt)\n"
+        "  --track <name>      --drive, --screenshot: circuit (default, from ../tracks) or flat (the proving ground)\n");
 }
 
 static void info(const std::string &id, engineKind k) {
@@ -56,7 +71,8 @@ static void info(const std::string &id, engineKind k) {
 
 int main(int argc, char **argv) {
     testContext ctx;
-    std::string mode, arg, shot, camera;
+    std::string mode, arg, shot, camera, trackName = "circuit";
+    double assistShare = 0.95, grip = 1.0;   // --drive: share of the front grip a held key uses (0: assist off), road grip
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         auto next = [&]() -> std::string {
@@ -76,6 +92,11 @@ int main(int argc, char **argv) {
         else if (a == "--drive") mode = "drive";
         else if (a == "--screenshot") { mode = "drive"; shot = next(); }
         else if (a == "--camera") camera = next();
+        else if (a == "--track") trackName = next();
+        else if (a == "--assist") {
+            std::string s = next();
+            assistShare = s == "off" ? 0.0 : numberIn(a, s, 1, 100) / 100.0;
+        } else if (a == "--grip") grip = numberIn(a, next(), 0.1, 3.0);
         else if (a == "--info") mode = "info";
         else if (a == "--list") mode = "list";
         else if (a == "-h" || a == "--help") { usage(); return 0; }
@@ -103,7 +124,7 @@ int main(int argc, char **argv) {
         }
         if (mode == "drive") {
 #ifdef CS_WITH_SFML
-            return driveApp(ctx.car, ctx.engine, shot, camera);
+            return driveApp(ctx.car, ctx.engine, shot, camera, assistShare, grip, trackName);
 #else
             std::fprintf(stderr, "this build has no window (build with `make`, which needs SFML 3)\n");
             return 2;

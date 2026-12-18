@@ -7,6 +7,7 @@
 // velocity held, and their averaged forces then move the body. Plan: "One physics step".
 #pragma once
 #include "powertrain.hpp"
+#include "terrain.hpp"
 #include "vehicle_params.hpp"
 #include <array>
 #include <memory>
@@ -26,7 +27,8 @@ struct controls {
     bool abs = true, tc = true;
 };
 
-// the road: flat, with gravity possibly tilted (a slope) and a friction multiplier
+// the road: flat (unless the vehicle is given a terrain), with gravity possibly tilted (a slope) and a
+// friction multiplier
 struct environment {
     vec3 gravity{0, 0, -G};
     double mu = 1.0;
@@ -48,6 +50,9 @@ struct cornerState {
     double steer = 0.0;                // road-wheel angle, rad (left +)
     // per chassis step contact data
     double Fz = 0.0, Re = 0.33, Vx = 0.0, Vy = 0.0, gamma = 0.0, deflection = 0.0;
+    double surfaceDrag = 0.0;          // rolling resistance the surface adds, share of the load
+    const char *surface = "asphalt";
+    int hint = -1;                     // the terrain's memo of where this wheel is
     vec3 heading, lateral, normal{0, 0, 1}, contact;   // world
     tireCurves curves;
     // forces this step (averaged over the substeps), contact frame
@@ -66,6 +71,12 @@ struct vehicle {
     vehicleParams P;
     std::unique_ptr<powertrain> pt;
     environment env;
+    // the ground: nullptr is flat at z = 0. With a terrain, reset() puts the car at startPos (on the
+    // surface) heading startYaw, nose up by startPitch; the barriers are solid
+    const terrain *ground = nullptr;
+    vec3 startPos;
+    double startYaw = 0.0, startPitch = 0.0;
+    double groundZ = 0.0;              // mean height of the four contact patches
 
     // body (sprung mass), origin at its CG
     vec3 pos, vel;                     // world
@@ -132,9 +143,11 @@ struct vehicle {
     }
 
     void reset(bool engineRunning = true) {
-        pos = {0.0, 0.0, hs};
+        q = quat::axisAngle({0, 0, 1}, startYaw) * quat::axisAngle({0, 1, 0}, -startPitch);
+        pos = startPos + q.matrix() * vec3{0.0, 0.0, hs};
+        groundZ = startPos.z;
+        for (int &h : wallHint) h = -1;
         vel = {};
-        q = quat{};
         w = {};
         accelWorld = alphaBody = {};
         for (int i = 0; i < 4; i++) {
@@ -173,7 +186,6 @@ struct vehicle {
     void step(const controls &in) {
         ctl = in;
         const mat3 R = q.matrix(), Rt = R.transposed();
-        const vec3 n{0, 0, 1};
         const double vx = dot(vel, R.col(0));
 
         // steering: rack position from the wheel, Ackermann per wheel, toe and bump steer
@@ -206,10 +218,23 @@ struct vehicle {
             vec3 aB = mount[i] + vec3{0, 0, k.s};
             vec3 cw = pos + R * aB;
             vec3 vcw = vel + R * (cross(w, aB) + vec3{0, 0, k.sd});
-            double h = cw.z;                       // flat ground at z = 0
+            // the ground under the wheel: its normal, and the wheel centre's height above it along that
+            vec3 n{0, 0, 1};
+            double h = cw.z, grip = 1.0;
+            k.surfaceDrag = 0.0;
+            k.surface = "asphalt";
+            if (ground) {
+                terrainHit g = ground->at(cw.x, cw.y, k.hint);
+                n = g.n;
+                h = (cw.z - g.z) * n.z;
+                grip = g.grip;
+                k.surfaceDrag = g.drag;
+                k.surface = g.what;
+            }
             double defl = A.tire.R0 - h;
             k.deflection = std::max(0.0, defl);
-            k.Fz = defl > 0.0 ? std::max(0.0, A.tire.kz * defl - A.tire.cz * vcw.z) : 0.0;
+            // (past ~10 cm the tyre has bottomed: a rolled car lands on its body, not on a spring)
+            k.Fz = defl > 0.0 ? std::max(0.0, A.tire.kz * std::min(defl, 0.10) - A.tire.cz * dot(vcw, n)) : 0.0;
             k.Re = A.tire.R0 - k.deflection / 3.0;
             // heading of the wheel on the ground
             vec3 hb{std::cos(k.steer), std::sin(k.steer), 0.0};
@@ -227,9 +252,11 @@ struct vehicle {
             vec3 vcp = vel + R * cross(w, rcB);
             k.Vx = dot(vcp, k.heading);
             k.Vy = dot(vcp, k.lateral);
-            k.curves = curvesAt(A.tire, k.Fz, k.gamma, env.mu);
+            k.curves = curvesAt(A.tire, k.Fz, k.gamma, env.mu * grip);
             relaxationLengths(A.tire, k.curves, k.tire.sigmaX, k.tire.sigmaY);
         }
+
+        groundZ = 0.25 * (c[0].contact.z + c[1].contact.z + c[2].contact.z + c[3].contact.z);
 
         // brakes: pedal, ABS modulation, handbrake, and the hold an automatic box gives at a standstill
         driverAids(in, vx);
@@ -295,6 +322,7 @@ struct vehicle {
             Tb += cross(rF, dfF) + cross(rR, dfR);
             aeroForce = drag + dfF + dfR;
         }
+        if (ground) bodyContacts(R, Rt, Fb, Tb);
         // suspension corners
         std::array<double, 4> sdd{};
         for (int i = 0; i < 4; i++) {
@@ -357,6 +385,39 @@ struct vehicle {
         time += dt;
     }
 
+    // the body against the barriers and the ground (with a terrain only): points round its outline at
+    // bumper height, and the roof's corners. A barrier pushes them back and the ground up (stiff damped
+    // springs, the force capped as a crumpling body would), both with friction. Fb, Tb: body frame
+    std::array<int, 12> wallHint{-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+    void bodyContacts(const mat3 &R, const mat3 &Rt, vec3 &Fb, vec3 &Tb) {
+        const double nose = mount[FL].x + P.frontOverhang, tail = nose - P.length, mid = 0.5 * (nose + tail), hw = 0.5 * P.width;
+        const double roof = P.height - hs - 0.05, rx = 0.22 * P.length, ry = 0.33 * P.width;
+        const vec3 pts[12] = {{nose, hw, 0}, {nose, -hw, 0}, {tail, hw, 0}, {tail, -hw, 0}, {mid, hw, 0}, {mid, -hw, 0}, {nose, 0, 0}, {tail, 0, 0},
+                              {mid + rx, ry, roof}, {mid + rx, -ry, roof}, {mid - rx, ry, roof}, {mid - rx, -ry, roof}};
+        // N/m, N s/m (reached over the first 5 cm in), N
+        const double k = 2.5e6, damp = 8e4, cap = 4e5, friction = 0.5;
+        auto push = [&](const vec3 &r, const vec3 &n, double pen, bool horizontal) {
+            vec3 vp = vel + R * cross(w, r);
+            double vn = dot(vp, n);
+            double Fn = clampd(k * pen - damp * std::min(1.0, pen / 0.05) * vn, 0.0, cap);
+            vec3 vt = vp - n * vn;
+            if (horizontal) vt.z = 0.0;
+            double st = len(vt);
+            vec3 F = n * Fn;
+            if (st > 1e-3) F -= vt * (friction * Fn * std::min(1.0, st / 0.5) / st);
+            vec3 FbJ = Rt * F;
+            Fb += FbJ;
+            Tb += cross(r, FbJ);
+        };
+        for (int j = 0; j < 12; j++) {
+            vec3 p = pos + R * pts[j];
+            terrainHit g = ground->at(p.x, p.y, wallHint[static_cast<std::size_t>(j)]);
+            if (g.wall < 0.0) push(pts[j], g.wallN, -g.wall, true);
+            double below = (g.z - p.z) * g.n.z;
+            if (below > 0.0) push(pts[j], g.n, below, false);
+        }
+    }
+
     // ---------------------------------------------------------------------------------------------
     void substep(double h) {
         const drivelineParams &D = P.driveline;
@@ -398,7 +459,7 @@ struct vehicle {
             cornerState &k = c[i];
             const axleParams &A = axle(i);
             double Tshaft = (driven && i == dl) ? TL : (driven && i == dr) ? TR : 0.0;
-            double rr = A.tire.crr * k.Fz * k.Re * std::tanh(k.omega * k.Re / 0.3);
+            double rr = (A.tire.crr + k.surfaceDrag) * k.Fz * k.Re * std::tanh(k.omega * k.Re / 0.3);
             double Iw = A.wheelInertia;
             double wFree = k.omega + (Tshaft - k.tire.Fx * k.Re - rr) / Iw * h;
             k.locked = false;

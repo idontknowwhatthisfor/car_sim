@@ -6,11 +6,13 @@
 #   make test         runs every validation test with car_sim
 #   make test-map     the same with car_sim_map
 #
-# ENGSIM is engine_simulator's folder (default: next to this one), SFML where SFML 3 is installed.
+# ENGSIM is engine_simulator's folder (default: next to this one), TRACKS the circuit's (track.hpp, shared
+# with motorcycle_sim; default: ../tracks), SFML where SFML 3 is installed.
 
 CXX      ?= g++
 CXXFLAGS ?= -std=c++20 -O2 -Wall -Wextra
 ENGSIM   ?= ../engine_simulator
+TRACKS   ?= ../tracks
 
 ifeq ($(shell uname -s),Darwin)
 SFML     ?= /opt/homebrew
@@ -25,14 +27,15 @@ endif
 ENGSIM_ABS := $(abspath $(ENGSIM))
 HEADERS     = $(wildcard src/*.hpp src/cars/*.hpp app/*.hpp)
 ENGSIM_HDRS = $(wildcard $(ENGSIM)/src/*.hpp $(ENGSIM)/engines/*/*.hpp)
+TRACK_HDRS  = $(wildcard $(TRACKS)/*.hpp)
 
 FULL_FLAGS = -DCS_WITH_ENGSIM -DCS_WITH_SFML -DCS_ENGSIM_DIR=\"$(ENGSIM_ABS)\" -DGL_GLEXT_PROTOTYPES $(GLFLAGS) \
-             -I$(ENGSIM) -I. -I$(SFML)/include
+             -I$(ENGSIM) -I. -I$(TRACKS) -I$(SFML)/include
 FULL_LIBS  = -L$(SFML)/lib -Wl,-rpath,$(SFML)/lib -lsfml-audio -lsfml-graphics -lsfml-window -lsfml-system $(GLLIBS)
 
 .DEFAULT_GOAL := car_sim
 
-car_sim: car_sim.cpp $(HEADERS) $(ENGSIM_HDRS) $(ENGSIM)/engines/all.hpp
+car_sim: car_sim.cpp $(HEADERS) $(ENGSIM_HDRS) $(TRACK_HDRS) $(ENGSIM)/engines/all.hpp
 	$(CXX) $(CXXFLAGS) $(FULL_FLAGS) $< -o $@ $(FULL_LIBS)
 
 car_sim_map: car_sim.cpp $(HEADERS)
