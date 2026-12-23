@@ -41,7 +41,7 @@ static void usage() {
         "  --csv <dir>         write each test's telemetry as <dir>/<test>.csv\n"
         "  --dt <ms>           chassis step (default 1 ms)\n"
         "  --camera <name>     --drive, --screenshot: start in chase (default), bonnet, orbit, top or top-car\n"
-        "  --assist off|<1-100> --drive: steering assist off, or the %% of front grip a held key uses (default 95)\n"
+        "  --assist off|<1-100> --drive: steering assist off, or the %% of front grip a held key or full stick uses (default 95)\n"
         "  --grip <0.1-3>      --drive: road grip multiplier (default 1 = dry asphalt)\n"
         "  --track <name>      --drive, --screenshot: circuit (default, from ../tracks) or flat (the proving ground)\n");
 }

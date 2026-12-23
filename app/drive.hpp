@@ -16,11 +16,15 @@
 //   G             steering assist on/off (on: a held key uses 95 % of the front grip)
 //   + / -, wheel  zoom                mouse drag   look round the car
 //   H             sound on/off        F1           help           Esc quit
+//
+// A PS5 controller (app/gamepad.hpp) works beside the keys: left stick steer, R2 throttle, L2 brake, right
+// stick look round, and buttons that each stand for a key (PAD_KEYS below).
 #pragma once
 #include "../src/cars.hpp"
 #include "../src/steer_assist.hpp"
 #include "camera.hpp"
 #include "car_model.hpp"
+#include "gamepad.hpp"
 #include "scene.hpp"
 #include "track_world.hpp"
 #include <SFML/Graphics.hpp>
@@ -67,6 +71,26 @@ struct tyreTrail {
     vec3 last, left, right;   // where the mark has got to, and its edges there
     float dark = 0.f;
     double heat = 0.0;        // J of scrubbing not yet turned into smoke
+};
+
+// the controller's buttons and the keys they stand for
+struct padKey {
+    gamepad::button button;
+    sf::Keyboard::Key key;
+};
+inline constexpr padKey PAD_KEYS[] = {
+    {gamepad::TRIANGLE, sf::Keyboard::Key::E},      // shift up
+    {gamepad::R3, sf::Keyboard::Key::Q},            // shift down
+    {gamepad::CROSS, sf::Keyboard::Key::Space},     // handbrake
+    {gamepad::CIRCLE, sf::Keyboard::Key::C},        // clutch
+    {gamepad::SQUARE, sf::Keyboard::Key::Enter},    // starter (and it turns the ignition on)
+    {gamepad::R1, sf::Keyboard::Key::V},            // next camera
+    {gamepad::LEFT, sf::Keyboard::Key::M},          // automatic / manual
+    {gamepad::RIGHT, sf::Keyboard::Key::X},         // sport / DCT
+    {gamepad::UP, sf::Keyboard::Key::T},            // traction control
+    {gamepad::DOWN, sf::Keyboard::Key::B},          // ABS
+    {gamepad::OPTIONS, sf::Keyboard::Key::P},       // pause
+    {gamepad::CREATE, sf::Keyboard::Key::R},        // back to the start
 };
 
 }  // namespace drive_detail
@@ -137,13 +161,14 @@ inline int driveApp(const std::string &carId, engineKind kind, const std::string
     std::deque<gfx::smokePuff> puffs;
     std::minstd_rand dice;   // for the smoke's looks only
 
-    // controls as the keyboard builds them up
+    // controls as the keyboard builds them up, and the controller beside it
     controls ctl;
     double throttle = 0, brake = 0, steerWheel = 0;
-    steerAssist assist;          // keyboard steering that works the front tyres at a share of their grip
+    gamepad pad;
+    steerAssist assist;          // steering that works the front tyres at a share of their grip
     bool assistOn = assistShare > 0.0;
     if (assistOn) assist.share = assistShare;   // otherwise G turns it on at its default
-    int steerKey = 0;
+    double steerIn = 0;          // +1 left key, -1 right key, or the stick between them
     bool paused = false, help = true;
     const double lock = P.steering.maxRoad() * P.steering.ratio;   // steering wheel rad at full lock
 
@@ -161,6 +186,48 @@ inline int driveApp(const std::string &carId, engineKind kind, const std::string
     int slowFrames = 0;
     // quitting leaves the loop with the window still open: what is on the GPU has to go before its context
     bool quit = false;
+    // what a key does as it goes down, or the controller's button that stands for it
+    auto press = [&](K key) {
+        switch (key) {
+            case K::Escape: quit = true; break;
+            case K::E: ctl.shift = +1; break;
+            case K::Q: ctl.shift = -1; break;
+            case K::M: ctl.automatic = !ctl.automatic; break;
+            case K::X: ctl.sport = !ctl.sport; break;
+            case K::T: ctl.tc = !ctl.tc; break;
+            case K::B: ctl.abs = !ctl.abs; break;
+            case K::P: paused = !paused; break;
+            case K::I:
+                ignitionOn = !ignitionOn;
+                car->pt->setIgnition(ignitionOn);
+                break;
+            case K::V: rig.next(); break;
+            case K::G:
+                assistOn = !assistOn;
+                assist.road = steerWheel / P.steering.ratio;   // take over from where the wheel is
+                break;
+            case K::F1: help = !help; break;
+            case K::H:
+                muted = !muted;
+                car->pt->setSoundMuted(muted);
+                break;
+            case K::Equal: case K::Add: rig.zoom(1); break;
+            case K::Hyphen: case K::Subtract: rig.zoom(-1); break;
+            case K::R:
+                car->reset(!startOff);
+                ignitionOn = !startOff;
+                marks.clear();
+                puffs.clear();
+                trails = {};
+                gg.clear();
+                model.reset();
+                rig.snap();
+                throttle = brake = steerWheel = 0;
+                assist.reset();
+                break;
+            default: break;
+        }
+    };
     while (!quit) {
         while (const std::optional ev = window.pollEvent()) {
             if (ev->is<sf::Event::Closed>()) quit = true;
@@ -182,53 +249,23 @@ inline int driveApp(const std::string &carId, engineKind kind, const std::string
                 if (k->code != K::Unknown) down[static_cast<std::size_t>(k->code)] = false;
             if (const auto *k = ev->getIf<sf::Event::KeyPressed>()) {
                 if (k->code != K::Unknown) down[static_cast<std::size_t>(k->code)] = true;
-                switch (k->code) {
-                    case K::Escape: quit = true; break;
-                    case K::E: ctl.shift = +1; break;
-                    case K::Q: ctl.shift = -1; break;
-                    case K::M: ctl.automatic = !ctl.automatic; break;
-                    case K::X: ctl.sport = !ctl.sport; break;
-                    case K::T: ctl.tc = !ctl.tc; break;
-                    case K::B: ctl.abs = !ctl.abs; break;
-                    case K::P: paused = !paused; break;
-                    case K::I:
-                        ignitionOn = !ignitionOn;
-                        car->pt->setIgnition(ignitionOn);
-                        break;
-                    case K::V: rig.next(); break;
-                    case K::G:
-                        assistOn = !assistOn;
-                        assist.road = steerWheel / P.steering.ratio;   // take over from where the wheel is
-                        break;
-                    case K::F1: help = !help; break;
-                    case K::H:
-                        muted = !muted;
-                        car->pt->setSoundMuted(muted);
-                        break;
-                    case K::Equal: case K::Add: rig.zoom(1); break;
-                    case K::Hyphen: case K::Subtract: rig.zoom(-1); break;
-                    case K::R:
-                        car->reset(!startOff);
-                        ignitionOn = !startOff;
-                        marks.clear();
-                        puffs.clear();
-                        trails = {};
-                        gg.clear();
-                        model.reset();
-                        rig.snap();
-                        throttle = brake = steerWheel = 0;
-                        assist.reset();
-                        break;
-                    default: break;
-                }
+                press(k->code);
             }
         }
         if (quit) break;
+        if (!scripted) pad.update(window.hasFocus());
+        for (const padKey &p : PAD_KEYS)
+            if (pad.pressed[p.button]) press(p.key);
+        if (pad.pressed[gamepad::SQUARE] && !ignitionOn) press(K::I);   // one button starts the car
         double frame = std::min(clock.restart().asSeconds(), 0.1f);
         if (scripted) frame = 1.0 / 60.0;   // a fixed frame, so the picture does not depend on the machine
 
         // keyboard to pedals and steering wheel, ramped as a foot and hands would move them
-        auto held = [&](K a, K b) { return down[static_cast<std::size_t>(a)] || down[static_cast<std::size_t>(b)]; };
+        auto held = [&](K a, K b) {
+            for (const padKey &p : PAD_KEYS)
+                if (pad.down[p.button] && (p.key == a || p.key == b)) return true;
+            return down[static_cast<std::size_t>(a)] || down[static_cast<std::size_t>(b)];
+        };
         bool gas = held(K::Up, K::W), stop = held(K::Down, K::S);
         bool left = held(K::Left, K::A), right = held(K::Right, K::D);
         if (scripted) {   // full throttle, then a part-throttle left turn
@@ -240,20 +277,22 @@ inline int driveApp(const std::string &carId, engineKind kind, const std::string
         if (scripted && left) throttle = 0.3;
         brake = clampd(brake + (stop ? 5.0 : -10.0) * frame, 0.0, 1.0);
         double v = std::fabs(car->vLong());
-        // keyboard steering aims at the road-wheel angle of a ~1 g steady turn at this speed (geometry,
-        // understeer and a small margin), so a held key is a firm turn rather than full lock at 200 km/h
+        // without the assist, steering aims at the road-wheel angle of a ~1 g steady turn at this speed (geometry,
+        // understeer and a small margin), so a held key (or the stick at its end) is a firm turn rather than full lock at 200 km/h
         double aim = std::min(lock, (P.wheelbase * 1.0 * G / std::max(sq(v), 1e-3) + 2.0 * DEG) * P.steering.ratio);
-        double want = left ? aim : right ? -aim : 0.0;
+        steerIn = left ? 1.0 : right ? -1.0 : pad.steer;
+        double want = steerIn * aim;
         double rate = (want == 0.0 ? 9.0 : 6.0) * frame;   // rad/s of steering wheel
-        steerKey = left ? 1 : right ? -1 : 0;
         if (!assistOn) steerWheel += clampd(want - steerWheel, -rate, rate);
-        ctl.throttle = throttle;
-        ctl.brake = brake;
+        ctl.throttle = std::max(throttle, pad.throttle);   // the triggers are pedals already: no ramp
+        ctl.brake = std::max(brake, pad.brake);
         ctl.steer = steerWheel;
         ctl.handbrake = held(K::Space, K::Space) ? 1.0 : 0.0;
         ctl.clutchPedal = held(K::C, K::C);
         const bool cranking = held(K::Enter, K::Enter) && car->pt->hasStarter();
         car->pt->crank(cranking);
+        if (pad.lookX != 0.0 || pad.lookY != 0.0)   // as a mouse drag of up to 340 pixels a second
+            rig.drag(static_cast<float>(pad.lookX * 340.0 * frame), static_cast<float>(pad.lookY * 340.0 * frame));
 
         // physics in real time; if the computer cannot keep up, time slows down instead of piling up
         double simulated = 0.0;   // s of it in this frame
@@ -263,7 +302,7 @@ inline int driveApp(const std::string &carId, engineKind kind, const std::string
             const int maxSteps = static_cast<int>(0.05 / car->dt);
             while (simLag >= car->dt && steps < maxSteps) {
                 // the assist steers every chassis step, so it can catch a slide as it starts
-                if (assistOn) ctl.steer = steerWheel = assist.update(*car, steerKey, car->dt);
+                if (assistOn) ctl.steer = steerWheel = assist.update(*car, steerIn, car->dt);
                 car->step(ctl);
                 ctl.shift = 0;
                 simLag -= car->dt;
@@ -495,21 +534,29 @@ inline int driveApp(const std::string &carId, engineKind kind, const std::string
             else
                 tyres += "   |   steer assist off (G)";
             const std::string title = P.name + "  |  " + car->pt->name() + (sound ? (muted ? "  |  sound muted (H)" : "  |  sound on (H)") : scripted ? "" : "  |  no sound with this engine") +
-                                      "  |  " + rig.name() + " camera (V)";
-            const std::string keys = "I ignition   Enter (hold) starter   Up/W throttle   Down/S brake   Left/Right steer   Space handbrake   E/Q shift\n"
-                                     "M auto/manual   C clutch   G steer assist   X sport/DCT   T traction control   B ABS   R reset   P pause\n"
-                                     "V camera   mouse drag look round   wheel or +/- zoom   H sound   F1 hide help   Esc quit";
-            panel(6, 6, std::max({width(title, 14), width(tyres, 14), help ? width(keys, 13) : 0.f}) + 14, help ? 102.f : 46.f);
+                                      "  |  " + rig.name() + " camera (V)" + (pad.connected ? "  |  controller" : "");
+            std::string keys = "I ignition   Enter (hold) starter   Up/W throttle   Down/S brake   Left/Right steer   Space handbrake   E/Q shift\n"
+                               "M auto/manual   C clutch   G steer assist   X sport/DCT   T traction control   B ABS   R reset   P pause\n"
+                               "V camera   mouse drag look round   wheel or +/- zoom   H sound   F1 hide help   Esc quit";
+            float helpEnd = 102.f;
+            if (pad.connected) {
+                keys += "\nController: left stick steer   R2 throttle   L2 brake   Triangle/R3 shift up/down   Cross handbrake   Circle clutch   Square (hold) start\n"
+                        "R1 camera   right stick look round   D-pad left auto/manual, right sport/DCT, up TC, down ABS   Options pause   Create reset";
+                helpEnd += 2.f * font.getLineSpacing(13);
+            }
+            panel(6, 6, std::max({width(title, 14), width(tyres, 14), help ? width(keys, 13) : 0.f}) + 14, help ? helpEnd : 46.f);
             text(title, 12, 10, 14);
             text(tyres, 12, 30, 14, sf::Color(185, 185, 185));
             if (car->pt->hasStarter()) {
                 std::string eng = cranking ? "STARTER" : !ignitionOn ? "IGNITION OFF" : car->pt->running() ? "" : "ENGINE OFF";
                 if (!car->pt->running() && !cranking)
-                    eng += ignitionOn ? "   hold Enter to start" : "   I: ignition on, then hold Enter to start";
+                    eng += pad.connected ? "   hold Square (or I, then hold Enter) to start"
+                           : ignitionOn  ? "   hold Enter to start"
+                                         : "   I: ignition on, then hold Enter to start";
                 if (!eng.empty()) text(eng, x0, H - 164, 18, sf::Color(240, 120, 60));
             }
             if (paused) text("PAUSED (P)", W / 2 - 60, 60, 22, sf::Color(240, 190, 40));
-            if (slowFrames > 30) text("the computer is slower than real time: time is running slow", 12, help ? 112.f : 56.f, 14, sf::Color(230, 80, 60));
+            if (slowFrames > 30) text("the computer is slower than real time: time is running slow", 12, help ? helpEnd + 10.f : 56.f, 14, sf::Color(230, 80, 60));
             if (help) text(keys, 12, 52, 13, sf::Color(205, 205, 205));
         }
         if (scripted && car->time >= scriptSeconds) {

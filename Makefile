@@ -17,10 +17,12 @@ TRACKS   ?= ../tracks
 ifeq ($(shell uname -s),Darwin)
 SFML     ?= /opt/homebrew
 GLLIBS    = -framework OpenGL
+PADLIBS   = -framework GameController -lobjc
 GLFLAGS   = -DGL_SILENCE_DEPRECATION
 else
 SFML     ?= /usr/local
 GLLIBS    = -lGL
+PADLIBS   =
 GLFLAGS   =
 endif
 
@@ -31,7 +33,7 @@ TRACK_HDRS  = $(wildcard $(TRACKS)/*.hpp)
 
 FULL_FLAGS = -DCS_WITH_ENGSIM -DCS_WITH_SFML -DCS_ENGSIM_DIR=\"$(ENGSIM_ABS)\" -DGL_GLEXT_PROTOTYPES $(GLFLAGS) \
              -I$(ENGSIM) -I. -I$(TRACKS) -I$(SFML)/include
-FULL_LIBS  = -L$(SFML)/lib -Wl,-rpath,$(SFML)/lib -lsfml-audio -lsfml-graphics -lsfml-window -lsfml-system $(GLLIBS)
+FULL_LIBS  = -L$(SFML)/lib -Wl,-rpath,$(SFML)/lib -lsfml-audio -lsfml-graphics -lsfml-window -lsfml-system $(GLLIBS) $(PADLIBS)
 
 .DEFAULT_GOAL := car_sim
 

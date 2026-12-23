@@ -44,7 +44,7 @@ make car_sim_map
 ./car_sim --screenshot a.png   # the window drives itself for 6 s, saves a picture and quits
 ./car_sim --camera orbit ...   # --drive, --screenshot: start in chase (default), bonnet, orbit, top or top-car
 ./car_sim --drive --assist off # start with the steering assist off (G still toggles it)
-./car_sim --drive --assist 60  # a held key uses 60 % of the front grip instead of 95 %
+./car_sim --drive --assist 60  # a held key (or full stick) uses 60 % of the front grip instead of 95 %
 ./car_sim --drive --grip 1.3   # road grip multiplier (1 = dry asphalt)
 ./car_sim --drive --track flat # the old flat proving ground instead of the circuit
 ```
@@ -66,6 +66,24 @@ make car_sim_map
 | V | next camera: chase, bonnet, orbit, top (north up), top turning with the car |
 | Mouse drag, wheel or + / - | look round the car (orbit camera), zoom |
 | H | sound on/off, F1 help, Esc quit |
+
+### PS5 controller
+
+On macOS a DualSense works beside the keys, by cable or Bluetooth, and can be connected at any time (the
+window's title line then says `controller`). It drives only while the window is in front.
+
+| Control | Does |
+| --- | --- |
+| Left stick | steer: with the assist on, its travel sets the share of the front grip used, up to a held key's 95 %; with it off, how far the wheel turns toward the ~1 g angle |
+| R2, L2 | throttle, brake |
+| Triangle / R3 (press the right stick) | shift up / down |
+| Square (hold) | start the engine (turns the ignition on too) |
+| Cross, Circle | handbrake, clutch (manual) |
+| R1, right stick | next camera, look round the car |
+| D-pad left, right, up, down | automatic / manual, sport / DCT, traction control, ABS (as M, X, T, B) |
+| Options, Create | pause, back to the start |
+
+The buttons stand for keys, listed in `PAD_KEYS` in `app/drive.hpp`.
 
 The window shows the simulation's own state: the body heaves, pitches and rolls on its springs, and each
 wheel travels, steers, cambers and spins as the chassis says (its spokes blur once they turn too fast to
@@ -159,6 +177,7 @@ app/car_model.hpp           the car's 3D model, built in code from the LFA's out
 app/scene.hpp               the flat proving ground (--track flat): its painted circuit, the skidpad, trees
 app/track_world.hpp         the circuit from ../tracks as meshes: road, kerbs, land, barriers, trees, gantry
 app/camera.hpp              the cameras
+app/gamepad.hpp             the PS5 controller, through macOS's GameController framework
 src/math.hpp                vectors, matrices, quaternions
 src/tire.hpp                Pacejka tyre with load sensitivity, camber, combined slip, relaxation
 src/vehicle_params.hpp      every parameter a car has
@@ -195,4 +214,4 @@ src/telemetry.hpp           CSV telemetry
   surfaces. A crash is a stiff spring with friction, not crumpling, and a wheel goes through the ground
   rather than breaking.
 - Tyre temperature and wear, brake fade.
-- Gamepad and steering wheel input in the drive window (keyboard only for now).
+- Steering wheel input in the drive window, and controllers on Linux (macOS only for now).
