@@ -129,29 +129,30 @@ The gearbox and final drive come from engine_simulator's LFA (6-speed ASG, 3.417
 
 ## Results against the real LFA
 
-`./car_sim --test all` with the engine_simulator engine (28 ok, 4 close, 0 off):
+`./car_sim --test all` with the engine_simulator engine (27 ok, 5 close, 0 off), on a track suspension setup
+stiffer than an estimated road one (ride frequencies 2.3 / 2.5 Hz, anti-roll bars 80 / 70 N/mm):
 
 | Test | Simulated | Real LFA |
 | --- | --- | --- |
-| 0-60 mph (1 ft rollout) | 3.63 s | Edmunds 3.6, C&D 3.6, MT 3.8 |
-| 0-100 km/h | 4.08 s | Lexus 3.7; Edmunds 0-60 mph 3.9 without rollout |
-| Quarter mile | 11.92 s at 126.4 mph | Edmunds 11.63 s at 123.2, C&D 11.7 at 125, MT 11.8 at 124 |
+| 0-60 mph (1 ft rollout) | 3.62 s | Edmunds 3.6, C&D 3.6, MT 3.8 |
+| 0-100 km/h | 4.07 s | Lexus 3.7; Edmunds 0-60 mph 3.9 without rollout |
+| Quarter mile | 11.91 s at 126.4 mph | Edmunds 11.63 s at 123.2, C&D 11.7 at 125, MT 11.8 at 124 |
 | 0-200 km/h | 11.55 s | ~11 s |
-| Top speed | 325.9 km/h in 6th at 8836 rpm | Lexus 325 km/h |
-| 100-0 km/h braking | 32.85 m | AutoZeitung 32.3-33.5 m |
-| 60-0 mph braking | 102.4 ft | MT 94, Edmunds 106 ft |
-| 70-0 mph braking | 134.8 ft | C&D 164 ft, others scale to 128-144 ft |
+| Top speed | 325.0 km/h in 6th at 8809 rpm | Lexus 325 km/h |
+| 100-0 km/h braking | 33.12 m | AutoZeitung 32.3-33.5 m |
+| 60-0 mph braking | 102.1 ft | MT 94, Edmunds 106 ft |
+| 70-0 mph braking | 134.5 ft | C&D 164 ft, others scale to 128-144 ft |
 | Skidpad (300 ft) | 0.99 g | C&D 0.98, Edmunds 1.02, MT 1.05 g |
 | Understeer gradient | 0.76 deg/g | mild understeer expected |
-| Roll gradient | 1.29 deg/g | estimated 0.6-1.4 |
+| Roll gradient | 1.09 deg/g | estimated 0.6-1.4 |
 | Step steer, yaw 90% time | 0.19 s, 3% overshoot | sports car 0.15-0.25 s |
 | Drag (coastdown fit) | CdA 0.59 m^2, 0.72 with wing up | Cd 0.31 x 1.9 m^2 |
 | Engine braking, 2nd at 5000 rpm | 0.19 g | 0.15-0.25 g expected |
 
 The "close" results: the quarter mile is about 0.2 s slow with a trap speed 1-3 mph high (the car
 pulls slightly harder at speed and launches slightly worse than the real one); 0-200 km/h is 0.5 s
-slower than the ~11 s quoted; with ABS off a locked-wheel stop is only 8% longer than with ABS (the
-plan expects 10-30%).
+slower than the ~11 s quoted; with ABS off a locked-wheel stop is only 7% longer than with ABS (the
+plan expects 10-30%); the heave frequency, 2.48 Hz, is about 16% above the test's undamped estimate.
 
 ### What is published and what is estimated
 

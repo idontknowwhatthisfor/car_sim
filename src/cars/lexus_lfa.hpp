@@ -49,10 +49,10 @@ inline vehicleParams lexusLfa() {
     F.halfTrack = 1.580 / 2.0;
     F.unsprungMass = 40.0;
     F.wheelInertia = 1.10;
-    F.rideFreq = 1.75;
-    F.dampBump = 0.30; F.dampRebound = 0.60;
+    F.rideFreq = 2.3;
+    F.dampBump = 0.40; F.dampRebound = 0.70;
     F.bumpTravel = 0.055; F.reboundTravel = 0.070;
-    F.arbRate = 65e3;
+    F.arbRate = 80e3;
     F.rollCentre = 0.040;
     F.anti = 0.15;
     F.staticCamber = -1.8 * DEG;
@@ -67,10 +67,10 @@ inline vehicleParams lexusLfa() {
     R.halfTrack = 1.570 / 2.0;
     R.unsprungMass = 45.0;
     R.wheelInertia = 1.30;
-    R.rideFreq = 1.95;
-    R.dampBump = 0.30; R.dampRebound = 0.60;
+    R.rideFreq = 2.5;
+    R.dampBump = 0.40; R.dampRebound = 0.70;
     R.bumpTravel = 0.055; R.reboundTravel = 0.070;
-    R.arbRate = 60e3;
+    R.arbRate = 70e3;
     R.rollCentre = 0.080;
     R.anti = 0.30;
     R.staticCamber = -1.4 * DEG;
